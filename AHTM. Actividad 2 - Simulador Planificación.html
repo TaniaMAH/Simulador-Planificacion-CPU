@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador de planificación de CPU</title>
+<style>
+  :root { --navy:#1F3A5F; --teal:#1B8A8F; --gold:#E0A800; --bg:#F4F6F9; --line:#D5DBE3; --ink:#1B2430; --muted:#5B6776; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, Helvetica, sans-serif; color:var(--ink); background:var(--bg); font-size:14px; }
+  header { background:var(--navy); color:#fff; padding:14px 24px; display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:20px; }
+  header span { color:#C9D4E3; font-size:13px; }
+  main { display:grid; grid-template-columns: 380px minmax(0,1fr); gap:16px; padding:16px; max-width:1400px; margin:0 auto; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  section.card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:16px; }
+  h2 { margin:0 0 10px; font-size:15px; color:var(--navy); border-bottom:2px solid var(--gold); padding-bottom:6px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:8px 0 3px; }
+  select, input[type=number], input[type=text] { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:5px; font-size:14px; background:#fff; }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  button { font:inherit; cursor:pointer; border:0; border-radius:6px; padding:8px 12px; background:var(--teal); color:#fff; font-weight:bold; }
+  button.secondary { background:#fff; color:var(--navy); border:1px solid var(--navy); }
+  button.warn { background:#fff; color:#9B1C1C; border:1px solid #9B1C1C; padding:3px 8px; }
+  button:disabled { opacity:.45; cursor:default; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid var(--gold); outline-offset:1px; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:5px 6px; text-align:center; border-bottom:1px solid var(--line); font-size:13px; }
+  th { background:#EEF2F7; color:var(--navy); font-size:12px; }
+  td input { text-align:center; padding:4px; }
+  #errors { background:#FDECEC; border:1px solid #E2A1A1; color:#7A1616; border-radius:6px; padding:8px 12px; margin-top:10px; display:none; font-size:13px; }
+  #errors ul { margin:4px 0 0 18px; padding:0; }
+  .help { font-size:13px; color:var(--muted); line-height:1.5; }
+  .help b { color:var(--ink); }
+  details summary { cursor:pointer; font-weight:bold; color:var(--navy); }
+  /* Gantt */
+  .gantt-wrap { overflow-x:auto; padding:6px 16px 6px 14px; }
+  .gantt { position:relative; height:54px; margin-top:6px; }
+  .seg { position:absolute; top:0; height:44px; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:bold; font-size:13px; border:1px solid rgba(0,0,0,.35); overflow:hidden; }
+  .seg.idle { background:repeating-linear-gradient(45deg,#E3E7ED,#E3E7ED 6px,#F4F6F9 6px,#F4F6F9 12px) !important; color:#5B6776; }
+  .seg.cs { background:#444 !important; color:#fff; font-size:11px; }
+  .axis { position:relative; height:22px; border-top:1px solid #999; }
+  .tick { position:absolute; top:0; font-size:11px; color:var(--muted); transform:translateX(-50%); }
+  .tick::before { content:""; position:absolute; left:50%; top:-5px; height:5px; border-left:1px solid #999; }
+  #cursor { position:absolute; top:-6px; height:56px; width:0; border-left:3px solid var(--gold); display:none; z-index:3; }
+  .legend { display:flex; gap:10px; flex-wrap:wrap; margin:8px 0 0; font-size:12px; }
+  .legend i { display:inline-block; width:12px; height:12px; margin-right:4px; vertical-align:-2px; border:1px solid rgba(0,0,0,.35); }
+  /* Controles paso a paso */
+  .player { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  .player input[type=range] { width:140px; }
+  #state { margin-top:10px; display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; }
+  #state div { background:#F4F6F9; border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+  #state b { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; margin-bottom:3px; }
+  .chip { display:inline-block; min-width:30px; padding:2px 8px; margin:0 3px 3px 0; border-radius:12px; color:#fff; font-weight:bold; font-size:12px; text-align:center; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:12px; }
+  .metric { background:#F4F6F9; border:1px solid var(--line); border-left:4px solid var(--teal); border-radius:6px; padding:8px 10px; }
+  .metric b { display:block; font-size:19px; color:var(--navy); }
+  .metric span { font-size:11px; color:var(--muted); }
+  tr.best td { background:#FFF6D6; font-weight:bold; }
+  tfoot td { font-weight:bold; background:#EEF2F7; }
+  .note { font-size:12px; color:var(--muted); margin-top:6px; }
+  .empty { color:var(--muted); font-style:italic; padding:14px 0; }
+  .sr { position:absolute; left:-9999px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Simulador de planificación de CPU</h1>
+  <span>Sistemas Operativos · FCFS, SJF, SRTF, Round Robin y Prioridades</span>
+</header>
+
+<main>
+  <!-- ===== Columna izquierda: configuración ===== -->
+  <div>
+    <section class="card">
+      <h2>1. Procesos</h2>
+      <table aria-label="Tabla de procesos">
+        <thead><tr><th>Proceso</th><th title="Instante en que el proceso llega a la cola de listos">Llegada</th><th title="Tiempo de CPU que necesita">Ráfaga</th><th title="Número menor = prioridad mayor">Prior.</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="btns">
+        <button class="secondary" id="btnAdd">+ Agregar proceso</button>
+        <button class="secondary" id="btnRandom">Generar aleatorios</button>
+      </div>
+      <label for="preset">Ejemplos de los textos de referencia</label>
+      <select id="preset"></select>
+    </section>
+
+    <section class="card">
+      <h2>2. Algoritmo y parámetros</h2>
+      <label for="algo">Algoritmo</label>
+      <select id="algo"></select>
+      <div class="row2">
+        <div><label for="quantum">Quantum (solo Round Robin)</label><input id="quantum" type="number" min="1" step="1" value="2"></div>
+        <div><label for="cs">Cambio de contexto (unidades)</label><input id="cs" type="number" min="0" step="1" value="0"></div>
+      </div>
+      <div class="btns">
+        <button id="btnRun">▶ Simular</button>
+        <button class="secondary" id="btnCompare">Comparar todos</button>
+      </div>
+      <div id="errors" role="alert"></div>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>Instrucciones de uso</summary>
+        <div class="help">
+          <p><b>1.</b> Edite la tabla de procesos o cargue un ejemplo. Los tiempos son números enteros.</p>
+          <p><b>2.</b> Elija un algoritmo (y el quantum si es Round Robin) y pulse <b>Simular</b>.</p>
+          <p><b>3.</b> Use los controles de reproducción para ver, tiempo a tiempo, qué proceso ejecuta la CPU y quién espera en la cola.</p>
+          <p><b>4.</b> Pulse <b>Comparar todos</b> para ejecutar los seis algoritmos con los mismos datos; la fila resaltada tiene la menor espera media.</p>
+          <p><b>Convenciones:</b> prioridad menor = más importante; los empates se resuelven por llegada y luego por orden en la tabla; en Round Robin, quien llega justo cuando termina un quantum entra a la cola antes que el proceso expulsado.</p>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <!-- ===== Columna derecha: resultados ===== -->
+  <div>
+    <section class="card">
+      <h2>Diagrama de Gantt <span id="ganttTitle" style="font-weight:normal;color:var(--muted)"></span></h2>
+      <div id="ganttEmpty" class="empty">Configure los procesos y pulse “Simular” para ver el diagrama.</div>
+      <div id="ganttArea" style="display:none">
+        <div class="gantt-wrap"><div id="ganttInner" style="position:relative"><div class="gantt" id="gantt"><div id="cursor"></div></div><div class="axis" id="axis"></div></div></div>
+        <div class="legend" id="legend"></div>
+        <div class="player" aria-label="Controles de reproducción">
+          <button class="secondary" id="bReset" title="Ir al inicio">⏮</button>
+          <button class="secondary" id="bBack" title="Un paso atrás">◀</button>
+          <button id="bPlay" title="Reproducir o pausar">▶ Reproducir</button>
+          <button class="secondary" id="bStep" title="Un paso adelante">▶|</button>
+          <button class="secondary" id="bEnd" title="Ir al final">⏭</button>
+          <label style="margin:0 0 0 8px" for="speed">Velocidad</label>
+          <input id="speed" type="range" min="1" max="10" value="5">
+          <span id="clock" style="font-weight:bold;color:var(--navy)">t = 0</span>
+        </div>
+        <div id="state">
+          <div><b>CPU</b><span id="stRun">—</span></div>
+          <div><b>Cola de listos</b><span id="stReady">—</span></div>
+          <div><b>Terminados</b><span id="stDone">—</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="resultCard" style="display:none">
+      <h2>Métricas</h2>
+      <div class="cards" id="cards"></div>
+      <table aria-label="Resultados por proceso">
+        <thead><tr><th>Proceso</th><th>Llegada</th><th>Ráfaga</th><th>Prior.</th><th>Inicio</th><th>Fin</th><th>Retorno</th><th>Espera</th><th>Respuesta</th></tr></thead>
+        <tbody id="resBody"></tbody>
+        <tfoot id="resFoot"></tfoot>
+      </table>
+      <p class="note">Retorno = Fin − Llegada · Espera = Retorno − Ráfaga · Respuesta = Primer inicio − Llegada.</p>
+      <div class="btns"><button class="secondary" id="btnCsv">Exportar resultados (CSV)</button></div>
+    </section>
+
+    <section class="card" id="cmpCard" style="display:none">
+      <h2>Comparación de algoritmos</h2>
+      <table aria-label="Comparación de algoritmos">
+        <thead><tr><th style="text-align:left">Algoritmo</th><th>Espera media</th><th>Retorno medio</th><th>Respuesta media</th><th>Uso CPU</th><th>Cambios ctx.</th><th>Tiempo total</th></tr></thead>
+        <tbody id="cmpBody"></tbody>
+      </table>
+      <p class="note">La fila resaltada es la de menor tiempo de espera medio. Pulse un nombre para ver su Gantt.</p>
+    </section>
+  </div>
+</main>
+
+<script>
+/**
+ * engine.js — Motor de simulación de planificación de CPU.
+ *
+ * Modelo: tiempo discreto (unidades enteras). En cada unidad de tiempo ("tick")
+ * el planificador decide qué proceso usa la CPU. Convenciones:
+ *   - Prioridad: número menor = prioridad mayor.
+ *   - Desempates: primero el que llegó antes y luego el de menor índice en la tabla.
+ *   - Round Robin: los procesos que llegan justo cuando termina un quantum entran
+ *     a la cola ANTES que el proceso expulsado (convención de los textos de referencia).
+ *   - Cambio de contexto (opcional): cuando la CPU pasa de un proceso a otro distinto
+ *     se consumen "cs" unidades sin avanzar ningún proceso.
+ */
+(function (root) {
+  "use strict";
+
+  const ALGORITHMS = {
+    FCFS:  { name: "FCFS (Primero en llegar, primero en ser atendido)", preemptive: false },
+    SJF:   { name: "SJF (Trabajo más corto primero)", preemptive: false },
+    SRTF:  { name: "SRTF (Tiempo restante más corto primero)", preemptive: true },
+    RR:    { name: "Round Robin", preemptive: true },
+    PRIO:  { name: "Prioridades (no expropiativo)", preemptive: false },
+    PRIOP: { name: "Prioridades (expropiativo)", preemptive: true },
+  };
+
+  /** Valida la lista de procesos. Devuelve un arreglo de mensajes de error (vacío si todo es válido). */
+  function validate(processes, algo, opts) {
+    const errors = [];
+    if (!Array.isArray(processes) || processes.length === 0) errors.push("Agregue al menos un proceso.");
+    const seen = new Set();
+    (processes || []).forEach((p, i) => {
+      const row = `Fila ${i + 1}`;
+      if (!p.pid || String(p.pid).trim() === "") errors.push(`${row}: el nombre del proceso no puede estar vacío.`);
+      else if (seen.has(p.pid)) errors.push(`${row}: el nombre "${p.pid}" está repetido.`);
+      seen.add(p.pid);
+      if (!Number.isInteger(p.arrival) || p.arrival < 0) errors.push(`${row}: la llegada debe ser un entero ≥ 0.`);
+      if (!Number.isInteger(p.burst) || p.burst < 1) errors.push(`${row}: la ráfaga debe ser un entero ≥ 1.`);
+      if (!Number.isInteger(p.priority)) errors.push(`${row}: la prioridad debe ser un entero.`);
+    });
+    if (algo === "RR" && !(Number.isInteger(opts.quantum) && opts.quantum >= 1)) errors.push("El quantum debe ser un entero ≥ 1.");
+    if (!(Number.isInteger(opts.cs) && opts.cs >= 0)) errors.push("El cambio de contexto debe ser un entero ≥ 0.");
+    return errors;
+  }
+
+  /** Simula un algoritmo y devuelve línea de tiempo, resultados por proceso y métricas. */
+  function simulate(processes, algo, opts) {
+    opts = Object.assign({ quantum: 2, cs: 0 }, opts || {});
+    const P = processes.map((p, i) => ({
+      idx: i, pid: p.pid, arrival: p.arrival, burst: p.burst,
+      priority: p.priority || 0, remaining: p.burst, first: null, completion: null,
+    }));
+    const n = P.length;
+    const byArrival = P.slice().sort((a, b) => a.arrival - b.arrival || a.idx - b.idx);
+
+    // Cola lista para Round Robin y registro de admitidos.
+    const rq = [];
+    const admitted = new Set();
+    const admit = (upTo) => {
+      for (const p of byArrival) {
+        if (!admitted.has(p) && p.arrival <= upTo) { admitted.add(p); rq.push(p); }
+      }
+    };
+
+    const ready = (t) => P.filter((p) => p.arrival <= t && p.remaining > 0);
+    // Llaves de ordenamiento: se elige el menor.
+    const keyOf = {
+      FCFS:  (p) => [p.arrival, p.idx],
+      SJF:   (p) => [p.burst, p.arrival, p.idx],
+      PRIO:  (p) => [p.priority, p.arrival, p.idx],
+      SRTF:  (p) => [p.remaining, p.arrival, p.idx],
+      PRIOP: (p) => [p.priority, p.arrival, p.idx],
+    };
+    const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+    const argmin = (list, key, prefer) => {
+      let best = null;
+      for (const p of list) {
+        if (best === null) { best = p; continue; }
+        const c = cmp(key(p), key(best));
+        if (c < 0) best = p;
+      }
+      // En los algoritmos expropiativos se conserva el proceso actual si empata (evita cambios inútiles).
+      if (prefer && list.includes(prefer) && cmp(key(prefer), key(best)) === 0) return prefer;
+      return best;
+    };
+
+    const ticks = [];   // etiqueta por unidad de tiempo: pid, "IDLE" o "CS"
+    const trace = [];   // instantánea por unidad: quién corre y la cola de listos
+    let t = 0, finished = 0, current = null, lastRun = null, qUsed = 0, csLeft = 0, switches = 0;
+    admit(0);
+
+    const snapshot = (running) => {
+      let waiting;
+      if (algo === "RR") waiting = rq.map((p) => p.pid);
+      else waiting = ready(t).filter((p) => p !== running).sort((a, b) => cmp(keyOf[algo](a), keyOf[algo](b))).map((p) => p.pid);
+      trace.push({ t, running: running ? running.pid : null, ready: waiting });
+    };
+
+    let guard = 0;
+    const limit = 1e6;
+    while (finished < n) {
+      if (++guard > limit) throw new Error("Simulación interrumpida: demasiadas iteraciones.");
+
+      // 1) Cambio de contexto en curso.
+      if (csLeft > 0) {
+        snapshot(null); trace[trace.length - 1].cs = true;
+        ticks.push("CS"); csLeft--; t++; admit(t);
+        continue;
+      }
+
+      // 2) Selección del proceso según el algoritmo.
+      let sel = null;
+      if (algo === "RR") {
+        if (!current && rq.length) current = rq.shift();
+        sel = current;
+      } else if (ALGORITHMS[algo].preemptive) {
+        sel = argmin(ready(t), keyOf[algo], current);
+        current = sel;
+      } else {
+        if (!current) current = argmin(ready(t), keyOf[algo], null);
+        sel = current;
+      }
+
+      // 3) CPU ociosa.
+      if (!sel) {
+        snapshot(null);
+        ticks.push("IDLE"); lastRun = null; t++; admit(t);
+        continue;
+      }
+
+      // 4) Cambio de contexto antes de ejecutar un proceso distinto del anterior.
+      if (lastRun !== null && lastRun !== sel.pid) {
+        switches++;
+        lastRun = sel.pid;
+        if (opts.cs > 0) { csLeft = opts.cs; continue; }
+      }
+      lastRun = sel.pid;
+
+      // 5) Ejecuta una unidad de tiempo.
+      snapshot(sel);
+      if (sel.first === null) sel.first = t;
+      ticks.push(sel.pid);
+      sel.remaining--; t++; qUsed++;
+      admit(t);
+      if (sel.remaining === 0) {
+        sel.completion = t; finished++; current = null; qUsed = 0;
+      } else if (algo === "RR" && qUsed === opts.quantum) {
+        rq.push(sel); current = null; qUsed = 0;
+      }
+    }
+
+    // Compresión de ticks en segmentos para el diagrama de Gantt.
+    const timeline = [];
+    ticks.forEach((label, i) => {
+      const last = timeline[timeline.length - 1];
+      if (last && last.pid === label) last.end = i + 1;
+      else timeline.push({ pid: label, start: i, end: i + 1 });
+    });
+
+    const results = P.map((p) => {
+      const turnaround = p.completion - p.arrival;
+      return {
+        pid: p.pid, arrival: p.arrival, burst: p.burst, priority: p.priority,
+        start: p.first, completion: p.completion, turnaround,
+        waiting: turnaround - p.burst, response: p.first - p.arrival,
+      };
+    });
+    const avg = (k) => results.reduce((s, r) => s + r[k], 0) / n;
+    const totalTime = ticks.length;
+    const busy = results.reduce((s, r) => s + r.burst, 0);
+    const metrics = {
+      avgWaiting: avg("waiting"), avgTurnaround: avg("turnaround"), avgResponse: avg("response"),
+      cpuUtilization: (busy / totalTime) * 100, throughput: n / totalTime,
+      totalTime, contextSwitches: switches,
+    };
+    return { algo, opts, timeline, ticks, trace, results, metrics };
+  }
+
+  /** Ejecuta todos los algoritmos con los mismos datos para compararlos. */
+  function compareAll(processes, opts) {
+    return Object.keys(ALGORITHMS).map((a) => simulate(processes, a, opts));
+  }
+
+  const api = { ALGORITHMS, validate, simulate, compareAll };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.SchedEngine = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+</script>
+<script>
+"use strict";
+const E = window.SchedEngine;
+const $ = (id) => document.getElementById(id);
+const COLORS = ["#1F3A5F","#1B8A8F","#B7791F","#7B3F98","#B23A48","#3D7A3A","#C0562B","#2F6DB5","#6B5B2E","#8A2D6F","#4E6E81","#8C6A00"];
+
+const PRESETS = {
+  "Personalizado": null,
+  "FCFS – 24, 3, 3 (Silberschatz et al., 2005)": { algo:"FCFS", p:[["P1",0,24,1],["P2",0,3,1],["P3",0,3,1]] },
+  "SJF – 6, 8, 7, 3": { algo:"SJF", p:[["P1",0,6,1],["P2",0,8,1],["P3",0,7,1],["P4",0,3,1]] },
+  "SRTF – llegadas escalonadas": { algo:"SRTF", p:[["P1",0,8,1],["P2",1,4,1],["P3",2,9,1],["P4",3,5,1]] },
+  "Round Robin – quantum 4": { algo:"RR", quantum:4, p:[["P1",0,24,1],["P2",0,3,1],["P3",0,3,1]] },
+  "Prioridades – 5 procesos": { algo:"PRIO", p:[["P1",0,10,3],["P2",0,1,1],["P3",0,2,4],["P4",0,1,5],["P5",0,5,2]] },
+  "CPU con tiempos ociosos": { algo:"FCFS", p:[["A",0,2,1],["B",5,2,1],["C",6,3,1]] },
+};
+
+let procs = [];          // modelo editable
+let sim = null;          // última simulación
+let cmp = null;          // última comparación
+let pos = 0;             // posición del cursor (tick)
+let timer = null;
+const PX = 34;           // ancho de cada unidad de tiempo en el Gantt
+
+/* ---------- Tabla de procesos ---------- */
+function renderRows() {
+  const tb = $("rows"); tb.innerHTML = "";
+  procs.forEach((p, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><input type="text" value="${p.pid}" data-k="pid" data-i="${i}" aria-label="Nombre del proceso ${i+1}" style="width:68px"></td>
+      <td><input type="number" min="0" step="1" value="${p.arrival}" data-k="arrival" data-i="${i}" aria-label="Llegada del proceso ${i+1}" style="width:62px"></td>
+      <td><input type="number" min="1" step="1" value="${p.burst}" data-k="burst" data-i="${i}" aria-label="Ráfaga del proceso ${i+1}" style="width:62px"></td>
+      <td><input type="number" step="1" value="${p.priority}" data-k="priority" data-i="${i}" aria-label="Prioridad del proceso ${i+1}" style="width:58px"></td>
+      <td><button class="warn" data-del="${i}" aria-label="Eliminar proceso ${i+1}">✕</button></td>`;
+    tb.appendChild(tr);
+  });
+}
+$("rows").addEventListener("input", (e) => {
+  const k = e.target.dataset.k, i = +e.target.dataset.i;
+  if (!k) return;
+  procs[i][k] = k === "pid" ? e.target.value.trim() : parseInt(e.target.value, 10);
+  if (k !== "pid" && Number.isNaN(procs[i][k])) procs[i][k] = NaN;
+  $("preset").value = "Personalizado";
+});
+$("rows").addEventListener("click", (e) => {
+  if (e.target.dataset.del === undefined) return;
+  procs.splice(+e.target.dataset.del, 1); renderRows();
+});
+$("btnAdd").onclick = () => {
+  const n = procs.length + 1;
+  procs.push({ pid: "P" + n, arrival: 0, burst: 1, priority: 1 }); renderRows();
+};
+$("btnRandom").onclick = () => {
+  const n = 4 + Math.floor(Math.random() * 3);
+  procs = Array.from({ length: n }, (_, i) => ({ pid: "P" + (i + 1), arrival: Math.floor(Math.random() * 8), burst: 1 + Math.floor(Math.random() * 9), priority: 1 + Math.floor(Math.random() * 5) }));
+  $("preset").value = "Personalizado"; renderRows();
+};
+
+/* ---------- Selectores ---------- */
+Object.entries(E.ALGORITHMS).forEach(([k, v]) => { const o = document.createElement("option"); o.value = k; o.textContent = v.name; $("algo").appendChild(o); });
+Object.keys(PRESETS).forEach((k) => { const o = document.createElement("option"); o.textContent = k; $("preset").appendChild(o); });
+$("preset").onchange = () => {
+  const pr = PRESETS[$("preset").value]; if (!pr) return;
+  procs = pr.p.map(([pid, arrival, burst, priority]) => ({ pid, arrival, burst, priority }));
+  $("algo").value = pr.algo; if (pr.quantum) $("quantum").value = pr.quantum;
+  renderRows(); run();
+};
+
+/* ---------- Lectura y validación ---------- */
+function readInputs() {
+  const opts = { quantum: parseInt($("quantum").value, 10), cs: parseInt($("cs").value, 10) };
+  const algo = $("algo").value;
+  const errs = E.validate(procs, algo, opts);
+  const box = $("errors");
+  if (errs.length) { box.style.display = "block"; box.innerHTML = "<b>Revise los datos:</b><ul>" + errs.map((m) => `<li>${m}</li>`).join("") + "</ul>"; return null; }
+  box.style.display = "none"; return { algo, opts };
+}
+
+/* ---------- Gantt ---------- */
+const colorOf = (pid) => COLORS[procs.findIndex((p) => p.pid === pid) % COLORS.length];
+function drawGantt(s) {
+  const total = s.ticks.length, width = total * PX;
+  $("ganttInner").style.width = (width + 4) + "px";
+  const g = $("gantt"); g.style.width = width + "px";
+  g.querySelectorAll(".seg").forEach((n) => n.remove());
+  s.timeline.forEach((seg) => {
+    const d = document.createElement("div");
+    d.className = "seg" + (seg.pid === "IDLE" ? " idle" : seg.pid === "CS" ? " cs" : "");
+    d.style.left = seg.start * PX + "px"; d.style.width = (seg.end - seg.start) * PX + "px";
+    if (!["IDLE", "CS"].includes(seg.pid)) d.style.background = colorOf(seg.pid);
+    d.textContent = seg.pid === "IDLE" ? "ocio" : seg.pid === "CS" ? "CC" : seg.pid;
+    d.title = `${seg.pid} de ${seg.start} a ${seg.end}`;
+    g.appendChild(d);
+  });
+  const ax = $("axis"); ax.style.width = width + "px"; ax.innerHTML = "";
+  const marks = new Set([0, total]); s.timeline.forEach((x) => { marks.add(x.start); marks.add(x.end); });
+  [...marks].sort((a, b) => a - b).forEach((m) => { const t = document.createElement("span"); t.className = "tick"; t.style.left = m * PX + "px"; t.textContent = m; ax.appendChild(t); });
+  $("legend").innerHTML = procs.map((p) => `<span><i style="background:${colorOf(p.pid)}"></i>${p.pid}</span>`).join("") +
+    `<span><i style="background:repeating-linear-gradient(45deg,#E3E7ED,#E3E7ED 3px,#fff 3px,#fff 6px)"></i>ocio</span>` + (s.opts.cs > 0 ? `<span><i style="background:#444"></i>CC = cambio de contexto</span>` : "");
+}
+
+/* ---------- Reproducción paso a paso ---------- */
+function showAt(p) {
+  pos = Math.max(0, Math.min(sim.ticks.length, p));
+  $("clock").textContent = "t = " + pos;
+  const cur = $("cursor"); cur.style.display = "block"; cur.style.left = pos * PX + "px";
+  const tr = sim.trace[Math.min(pos, sim.trace.length - 1)];
+  const chip = (pid) => `<span class="chip" style="background:${colorOf(pid)}">${pid}</span>`;
+  if (pos >= sim.ticks.length) { $("stRun").textContent = "— (fin)"; $("stReady").textContent = "—"; }
+  else {
+    $("stRun").innerHTML = tr.running ? chip(tr.running) : (tr.cs ? "cambio de contexto" : "ociosa");
+    $("stReady").innerHTML = tr.ready.length ? tr.ready.map(chip).join("") : "—";
+  }
+  const done = sim.results.filter((r) => r.completion <= pos).sort((a, b) => a.completion - b.completion).map((r) => chip(r.pid)).join("");
+  $("stDone").innerHTML = done || "—";
+}
+function stop() { if (timer) { clearInterval(timer); timer = null; } $("bPlay").textContent = "▶ Reproducir"; }
+function play() {
+  if (!sim) return;
+  if (timer) { stop(); return; }
+  if (pos >= sim.ticks.length) showAt(0);
+  $("bPlay").textContent = "⏸ Pausar";
+  timer = setInterval(() => { if (pos >= sim.ticks.length) stop(); else showAt(pos + 1); }, 1100 - $("speed").value * 100);
+}
+$("bPlay").onclick = play;
+$("bStep").onclick = () => { stop(); showAt(pos + 1); };
+$("bBack").onclick = () => { stop(); showAt(pos - 1); };
+$("bReset").onclick = () => { stop(); showAt(0); };
+$("bEnd").onclick = () => { stop(); showAt(sim.ticks.length); };
+$("speed").oninput = () => { if (timer) { stop(); play(); } };
+
+/* ---------- Resultados ---------- */
+const f2 = (x) => (Math.round(x * 100) / 100).toFixed(2);
+function renderResults(s) {
+  const m = s.metrics;
+  $("cards").innerHTML = [
+    [f2(m.avgWaiting), "Espera media"], [f2(m.avgTurnaround), "Retorno medio"], [f2(m.avgResponse), "Respuesta media"],
+    [f2(m.cpuUtilization) + " %", "Uso de CPU"], [f2(m.throughput), "Procesos por unidad"], [m.contextSwitches, "Cambios de contexto"], [m.totalTime, "Tiempo total"],
+  ].map(([v, l]) => `<div class="metric"><b>${v}</b><span>${l}</span></div>`).join("");
+  $("resBody").innerHTML = s.results.map((r) => `<tr><td><span class="chip" style="background:${colorOf(r.pid)}">${r.pid}</span></td><td>${r.arrival}</td><td>${r.burst}</td><td>${r.priority}</td><td>${r.start}</td><td>${r.completion}</td><td>${r.turnaround}</td><td>${r.waiting}</td><td>${r.response}</td></tr>`).join("");
+  $("resFoot").innerHTML = `<tr><td colspan="6" style="text-align:right">Promedios</td><td>${f2(m.avgTurnaround)}</td><td>${f2(m.avgWaiting)}</td><td>${f2(m.avgResponse)}</td></tr>`;
+  $("resultCard").style.display = "block";
+}
+
+function run() {
+  const inp = readInputs(); if (!inp) return;
+  stop();
+  sim = E.simulate(procs, inp.algo, inp.opts);
+  $("ganttTitle").textContent = "— " + E.ALGORITHMS[inp.algo].name + (inp.algo === "RR" ? ` (q = ${inp.opts.quantum})` : "");
+  $("ganttEmpty").style.display = "none"; $("ganttArea").style.display = "block";
+  drawGantt(sim); renderResults(sim); showAt(0);
+}
+$("btnRun").onclick = run;
+
+function compare() {
+  const inp = readInputs(); if (!inp) return;
+  cmp = E.compareAll(procs, inp.opts);
+  const best = Math.min(...cmp.map((c) => c.metrics.avgWaiting));
+  $("cmpBody").innerHTML = cmp.map((c) => {
+    const m = c.metrics;
+    return `<tr class="${m.avgWaiting === best ? "best" : ""}"><td style="text-align:left"><a href="#" data-algo="${c.algo}" style="color:var(--navy)">${E.ALGORITHMS[c.algo].name}</a></td><td>${f2(m.avgWaiting)}</td><td>${f2(m.avgTurnaround)}</td><td>${f2(m.avgResponse)}</td><td>${f2(m.cpuUtilization)} %</td><td>${m.contextSwitches}</td><td>${m.totalTime}</td></tr>`;
+  }).join("");
+  $("cmpCard").style.display = "block";
+}
+$("btnCompare").onclick = compare;
+$("cmpBody").addEventListener("click", (e) => { const a = e.target.closest("a"); if (!a) return; e.preventDefault(); $("algo").value = a.dataset.algo; run(); });
+
+$("btnCsv").onclick = () => {
+  if (!sim) return;
+  const head = ["Proceso","Llegada","Rafaga","Prioridad","Inicio","Fin","Retorno","Espera","Respuesta"];
+  const rows = sim.results.map((r) => [r.pid, r.arrival, r.burst, r.priority, r.start, r.completion, r.turnaround, r.waiting, r.response].join(","));
+  const blob = new Blob([[head.join(","), ...rows].join("\n")], { type: "text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "resultados_" + sim.algo + ".csv"; a.click();
+};
+
+/* ---------- Inicio ---------- */
+$("preset").value = "SRTF – llegadas escalonadas"; $("preset").onchange();
+$("algo").onchange = () => { $("quantum").disabled = $("algo").value !== "RR"; };
+$("algo").onchange();
+</script>
+</body>
+</html>
